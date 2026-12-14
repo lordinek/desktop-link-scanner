@@ -21,6 +21,8 @@ Hover over any link, or press a hotkey, and Link Guard tells you if VirusTotal t
 
 Prefer something quieter? Turn on **Small dot instead of the bubble** in the window and you only get a small green, yellow or red dot next to the cursor. Errors such as a missing API key still show as a bubble.
 
+![Small dot mode: a green, yellow or red dot next to the cursor](docs/link-guard-dots.png)
+
 Closing the window does not quit the app. It keeps running in the system tray (near the clock). Right-click the tray icon to change the mode or quit.
 
 Only the link address is sent to VirusTotal. A free key allows 4 checks per minute, and results are cached for 24 hours.
