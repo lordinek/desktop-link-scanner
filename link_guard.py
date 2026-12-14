@@ -248,7 +248,7 @@ def dot_image(level, size=22):
     return _DOTS[level]
 
 
-def level_icon(level, size=28):
+def level_icon(level, size=20):
     """Smooth badge icon (drawn 8x and downscaled) so there are no jagged glyph edges."""
     if level in _ICONS:
         return _ICONS[level]
@@ -291,13 +291,13 @@ class Bubble:
         self.win.overrideredirect(True)
         self.win.attributes("-topmost", True)
         self.win.attributes("-alpha", 0.97)
-        self.frame = tk.Frame(self.win, padx=14, pady=10)
+        self.frame = tk.Frame(self.win, padx=10, pady=6)
         self.frame.pack()
         self.icon = tk.Label(self.frame, bd=0)
-        self.icon.grid(row=0, column=0, rowspan=2, sticky="n", padx=(0, 10))
-        self.title = tk.Label(self.frame, font=("Segoe UI Semibold", 11), anchor="w", justify="left")
+        self.icon.grid(row=0, column=0, rowspan=2, sticky="n", padx=(0, 8), pady=1)
+        self.title = tk.Label(self.frame, font=("Segoe UI Semibold", 10), anchor="w", justify="left", pady=0)
         self.title.grid(row=0, column=1, sticky="w")
-        self.sub = tk.Label(self.frame, font=("Segoe UI", 9), anchor="w", justify="left")
+        self.sub = tk.Label(self.frame, font=("Segoe UI", 8), anchor="w", justify="left", pady=0)
         self.sub.grid(row=1, column=1, sticky="w")
         self._timer = None
         self.win.update_idletasks()
@@ -326,8 +326,10 @@ class Bubble:
         self.dot_lbl.configure(image=dot_image(level))
         self.dot.update_idletasks()
         w, h = self.dot.winfo_reqwidth(), self.dot.winfo_reqheight()
-        px = min(x + 16, self.dot.winfo_screenwidth() - w - 4)
-        py = min(y + 18, self.dot.winfo_screenheight() - h - 4)
+        px = min(x + 14, self.dot.winfo_screenwidth() - w - 4)
+        py = y - h - 6
+        if py < 4:
+            py = min(y + 18, self.dot.winfo_screenheight() - h - 4)
         self.dot.geometry(f"+{px}+{py}")
         self.dot.deiconify()
         self.dot.lift()
@@ -345,11 +347,17 @@ class Bubble:
         self.icon.configure(image=level_icon(level))
         self.title.configure(text=title, fg=fg)
         self.sub.configure(text=sub, fg=fg)
+        if sub:
+            self.sub.grid()
+        else:
+            self.sub.grid_remove()
         self.win.update_idletasks()
         w, h = self.win.winfo_reqwidth(), self.win.winfo_reqheight()
         sw, sh = self.win.winfo_screenwidth(), self.win.winfo_screenheight()
-        px = min(x + 18, sw - w - 8)
-        py = min(y + 22, sh - h - 8)
+        px = min(x + 14, sw - w - 8)  # up and to the right of the cursor
+        py = y - h - 8
+        if py < 4:  # no room above: go below
+            py = min(y + 22, sh - h - 8)
         self.win.geometry(f"+{px}+{py}")
         self.win.deiconify()
         self.win.lift()
@@ -786,7 +794,7 @@ class App:
         if self.busy:
             return
         self.busy = True
-        self.q.put(("goster", (Verdict("unk", "Checking...", short(url)), pos)))
+        self.q.put(("goster", (Verdict("unk", "Checking..."), pos)))
 
         def work():
             v = self.vt.check(url)
@@ -798,7 +806,6 @@ class App:
     def show(self, v, pos, url=None):
         sub = v.detail or ""
         if url:
-            sub = (sub + "\n" if sub else "") + short(url)
             self.shown_for = url
         self.bubble.show(v.level, v.text, sub, pos[0], pos[1], self.cfg["hide_ms"], self.cfg.get("compact", False))
 
