@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 import tkinter as tk
+import tkinter.font as tkfont
 import os
 import urllib.error
 import urllib.request
@@ -283,26 +284,38 @@ def level_icon(level, size=20):
     return _ICONS[level]
 
 
+_PILLS = {}
+
+
+def pill_img(w, h, color):
+    key = (w, h, color)
+    if key not in _PILLS:
+        S = 6
+        im = Image.new("RGBA", (w * S, h * S), (0, 0, 0, 0))
+        ImageDraw.Draw(im).rounded_rectangle([0, 0, w * S - 1, h * S - 1], h * S // 2, fill=color)
+        _PILLS[key] = ImageTk.PhotoImage(im.resize((w, h), Image.LANCZOS))
+    return _PILLS[key]
+
+
 class Bubble:
+    """Tiny frameless pill next to the cursor: icon + short text (or just a dot in compact mode)."""
+    H = 26
+
     def __init__(self, root):
         self.root = root
+        self.font = tkfont.Font(family="Segoe UI Semibold", size=9)
         self.win = tk.Toplevel(root)
         self.win.withdraw()
         self.win.overrideredirect(True)
         self.win.attributes("-topmost", True)
-        self.win.attributes("-alpha", 0.97)
-        self.frame = tk.Frame(self.win, padx=10, pady=6)
-        self.frame.pack()
-        self.icon = tk.Label(self.frame, bd=0)
-        self.icon.grid(row=0, column=0, rowspan=2, sticky="n", padx=(0, 8), pady=1)
-        self.title = tk.Label(self.frame, font=("Segoe UI Semibold", 10), anchor="w", justify="left", pady=0)
-        self.title.grid(row=0, column=1, sticky="w")
-        self.sub = tk.Label(self.frame, font=("Segoe UI", 8), anchor="w", justify="left", pady=0)
-        self.sub.grid(row=1, column=1, sticky="w")
+        self.win.configure(bg=DOT_KEY)
+        self.win.attributes("-transparentcolor", DOT_KEY)
+        self.cv = tk.Canvas(self.win, bg=DOT_KEY, highlightthickness=0, bd=0, height=self.H)
+        self.cv.pack()
         self._timer = None
         self.win.update_idletasks()
         self._no_focus(self.win)
-        # compact mode: tiny dot window (transparent background)
+        # compact mode: tiny dot window
         self.dot = tk.Toplevel(root)
         self.dot.withdraw()
         self.dot.overrideredirect(True)
@@ -321,49 +334,50 @@ class Bubble:
         ex = ctypes.windll.user32.GetWindowLongW(hwnd, -20)
         ctypes.windll.user32.SetWindowLongW(hwnd, -20, ex | 0x80000 | 0x20 | 0x80 | 0x8000000)
 
-    def show_dot(self, level, x, y, hide_ms):
-        self.win.withdraw()
-        self.dot_lbl.configure(image=dot_image(level))
-        self.dot.update_idletasks()
-        w, h = self.dot.winfo_reqwidth(), self.dot.winfo_reqheight()
-        px = min(x + 14, self.dot.winfo_screenwidth() - w - 4)
-        py = y - h - 6
-        if py < 4:
-            py = min(y + 18, self.dot.winfo_screenheight() - h - 4)
-        self.dot.geometry(f"+{px}+{py}")
-        self.dot.deiconify()
-        self.dot.lift()
+    def _place(self, win, x, y, dy_above, dy_below):
+        win.update_idletasks()
+        w, h = win.winfo_reqwidth(), win.winfo_reqheight()
+        px = min(x + 14, win.winfo_screenwidth() - w - 4)  # up and to the right of the cursor
+        py = y - h - dy_above
+        if py < 4:  # no room above: go below
+            py = min(y + dy_below, win.winfo_screenheight() - h - 4)
+        win.geometry(f"+{px}+{py}")
+        win.deiconify()
+        win.lift()
+
+    def _arm(self, hide_ms):
         if self._timer:
             self.root.after_cancel(self._timer)
         self._timer = self.root.after(hide_ms, self.hide)
+
+    def show_dot(self, level, x, y, hide_ms):
+        self.win.withdraw()
+        self.dot_lbl.configure(image=dot_image(level))
+        self._place(self.dot, x, y, 6, 18)
+        self._arm(hide_ms)
 
     def show(self, level, title, sub, x, y, hide_ms, compact=False):
         if compact and level != "err":  # errors need words (no key, rate limit...)
             return self.show_dot(level, x, y, hide_ms)
         self.dot.withdraw()
         bg, fg = COLORS[level]
-        for w in (self.frame, self.title, self.sub, self.icon):
-            w.configure(bg=bg)
-        self.icon.configure(image=level_icon(level))
-        self.title.configure(text=title, fg=fg)
-        self.sub.configure(text=sub, fg=fg)
-        if sub:
-            self.sub.grid()
-        else:
-            self.sub.grid_remove()
-        self.win.update_idletasks()
-        w, h = self.win.winfo_reqwidth(), self.win.winfo_reqheight()
-        sw, sh = self.win.winfo_screenwidth(), self.win.winfo_screenheight()
-        px = min(x + 14, sw - w - 8)  # up and to the right of the cursor
-        py = y - h - 8
-        if py < 4:  # no room above: go below
-            py = min(y + 22, sh - h - 8)
-        self.win.geometry(f"+{px}+{py}")
-        self.win.deiconify()
-        self.win.lift()
-        if self._timer:
-            self.root.after_cancel(self._timer)
-        self._timer = self.root.after(hide_ms, self.hide)
+        text = title
+        m = re.match(r"(\d+) malicious.*/ (\d+) engines", sub or "")
+        if m and level in ("warn", "bad"):
+            text += f"  {m.group(1)}/{m.group(2)}"
+        elif level == "err" and sub:
+            text += f"  {sub}"
+        text = text if len(text) <= 64 else text[:63] + "\u2026"
+        icon = 18
+        w = 6 + icon + 7 + self.font.measure(text) + 12
+        h = self.H
+        self.cv.delete("all")
+        self.cv.configure(width=w, height=h)
+        self.cv.create_image(0, 0, anchor="nw", image=pill_img(w, h, bg))
+        self.cv.create_image(6, (h - icon) // 2, anchor="nw", image=level_icon(level, icon))
+        self.cv.create_text(6 + icon + 7, h // 2, anchor="w", text=text, fill=fg, font=self.font)
+        self._place(self.win, x, y, 8, 22)
+        self._arm(hide_ms)
 
     def hide(self):
         self.win.withdraw()
