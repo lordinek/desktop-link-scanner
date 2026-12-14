@@ -1,0 +1,8 @@
+venv/
+build/
+exe/
+config.json
+cache.json
+.env
+*.spec
+__pycache__/
