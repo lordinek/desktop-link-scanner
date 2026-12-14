@@ -2,14 +2,15 @@
 
 Hover over any link, or press a hotkey, and Link Guard tells you if VirusTotal thinks it is dangerous. It sits in the system tray and uses almost no CPU.
 
-![Verdict balloons](docs/link-guard-verdicts.png)
+![Link Guard checking three links: safe, dangerous, never seen](docs/link-guard-demo.gif)
 
 | Verdict | Meaning |
 | --- | --- |
+| Checking... (grey) | Asking VirusTotal, takes a moment |
 | Safe (green) | No engine flagged the link |
 | Suspicious (orange) | Some engines flagged it |
 | DANGEROUS (red) | Two or more engines say malicious |
-| Never seen (grey) | VirusTotal has no data on this link yet |
+| Never seen by VirusTotal (grey) | VirusTotal has no data on this link yet. Be careful |
 
 ![Link Guard window](docs/link-guard-window.png)
 
@@ -21,7 +22,7 @@ Hover over any link, or press a hotkey, and Link Guard tells you if VirusTotal t
 
 Prefer something quieter? Turn on **Small dot instead of the bubble** in the window and you only get a small green, yellow or red dot next to the cursor. Errors such as a missing API key still show as a bubble.
 
-![Small dot mode: a green, yellow or red dot next to the cursor](docs/link-guard-dots.png)
+![Small dot mode: a grey dot while checking, then green, red or grey](docs/link-guard-demo-dot.gif)
 
 Closing the window does not quit the app. It keeps running in the system tray (near the clock). Right-click the tray icon to change the mode or quit.
 
