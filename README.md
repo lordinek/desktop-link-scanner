@@ -6,11 +6,11 @@ Hover over any link, or press a hotkey, and Link Guard tells you if VirusTotal t
 
 | Verdict | Meaning |
 | --- | --- |
-| Checking... (grey) | Asking VirusTotal, takes a moment |
+| Checking... (grey, animated dots) | Asking VirusTotal, takes a moment. It turns green, orange or red when the answer arrives |
 | Safe (green) | No engine flagged the link |
 | Suspicious (orange) | Some engines flagged it |
 | DANGEROUS (red) | Two or more engines say malicious |
-| Never seen by VirusTotal (grey) | VirusTotal has no data on this link yet. Be careful |
+| Never seen by VirusTotal (grey, `?`) | VirusTotal has no data on this link yet. Not dangerous, not proven safe. Be careful. In dot mode this is a hollow ring |
 
 ![Link Guard window](docs/link-guard-window.png)
 

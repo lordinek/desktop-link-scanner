@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pystray
 import uiautomation as auto
-from PIL import Image, ImageDraw, ImageTk
+from PIL import Image, ImageDraw, ImageFont, ImageTk
 
 FROZEN = getattr(sys, "frozen", False)
 HERE = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent
@@ -226,33 +226,46 @@ COLORS = {
     "bad": ("#7f1d1d", "#fecaca"),
     "unk": ("#1e293b", "#cbd5e1"),
     "err": ("#1e293b", "#cbd5e1"),
+    "wait": ("#1e293b", "#cbd5e1"),
 }
 
 
 _ICONS = {}
 DOT_KEY = "#010203"
-DOT_COLORS = {"ok": "#22C55E", "warn": "#FACC15", "bad": "#EF4444", "unk": "#94A3B8", "err": "#94A3B8"}
+DOT_COLORS = {"ok": "#22C55E", "warn": "#FACC15", "bad": "#EF4444", "unk": "#94A3B8", "err": "#94A3B8", "wait": "#94A3B8"}
 _DOTS = {}
+FONT_BOLD = r"C:\Windows\Fonts\seguisb.ttf"
 
 
-def dot_image(level, size=22):
-    if level in _DOTS:
-        return _DOTS[level]
+def dot_image(level, size=22, frame=0):
+    """Cursor dot. wait = grey with three animated dots, unk = hollow grey ring, others = solid colour."""
+    key = (level, size, frame if level == "wait" else 0)
+    if key in _DOTS:
+        return _DOTS[key]
     S = 8
     n = size * S
     im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     d.ellipse([0, 0, n - 1, n - 1], fill="#0A0E0D")  # dark rim: readable on any background
     m = int(2.2 * S)
-    d.ellipse([m, m, n - 1 - m, n - 1 - m], fill=DOT_COLORS[level])
-    _DOTS[level] = ImageTk.PhotoImage(im.resize((size, size), Image.LANCZOS))
-    return _DOTS[level]
+    box = [m, m, n - 1 - m, n - 1 - m]
+    if level == "unk":
+        d.ellipse(box, outline=DOT_COLORS["unk"], width=int(2.4 * S))
+    else:
+        d.ellipse(box, fill=DOT_COLORS[level])
+    if level == "wait":
+        for i, cx in enumerate((0.27, 0.5, 0.73)):
+            r = (0.105 if i == frame % 3 else 0.065) * n
+            d.ellipse([cx * n - r, 0.5 * n - r, cx * n + r, 0.5 * n + r], fill="#0A0E0D")
+    _DOTS[key] = ImageTk.PhotoImage(im.resize((size, size), Image.LANCZOS))
+    return _DOTS[key]
 
 
-def level_icon(level, size=20):
+def level_icon(level, size=20, frame=0):
     """Smooth badge icon (drawn 8x and downscaled) so there are no jagged glyph edges."""
-    if level in _ICONS:
-        return _ICONS[level]
+    key = (level, size, frame if level == "wait" else 0)
+    if key in _ICONS:
+        return _ICONS[key]
     bg, fg = COLORS[level]
     S = 8
     n = size * S
@@ -276,12 +289,15 @@ def level_icon(level, size=20):
         line([(14, 7.5), (14, 15.2)])
         r = 1.9 * u
         d.ellipse([14 * u - r, 20 * u - r, 14 * u + r, 20 * u + r], fill=bg)
-    else:  # unk: three dots
-        r = 1.8 * u
-        for cx in (8.5, 14, 19.5):
+    elif level == "unk":  # question mark
+        f = ImageFont.truetype(FONT_BOLD, int(20 * u))
+        d.text((n / 2, n / 2 + 0.5 * u), "?", font=f, fill=bg, anchor="mm")
+    else:  # wait: three dots, one of them bigger, moving
+        for i, cx in enumerate((8.5, 14, 19.5)):
+            r = (2.6 if i == frame % 3 else 1.6) * u
             d.ellipse([cx * u - r, 14 * u - r, cx * u + r, 14 * u + r], fill=bg)
-    _ICONS[level] = ImageTk.PhotoImage(im.resize((size, size), Image.LANCZOS))
-    return _ICONS[level]
+    _ICONS[key] = ImageTk.PhotoImage(im.resize((size, size), Image.LANCZOS))
+    return _ICONS[key]
 
 
 _PILLS = {}
@@ -313,6 +329,11 @@ class Bubble:
         self.cv = tk.Canvas(self.win, bg=DOT_KEY, highlightthickness=0, bd=0, height=self.H)
         self.cv.pack()
         self._timer = None
+        self._anim = None
+        self._frame = 0
+        self._cur = None
+        self._lvl = None
+        self.icon_item = None
         self.win.update_idletasks()
         self._no_focus(self.win)
         # compact mode: tiny dot window
@@ -345,21 +366,48 @@ class Bubble:
         win.deiconify()
         win.lift()
 
+    def _stop_anim(self):
+        if self._anim:
+            self.root.after_cancel(self._anim)
+            self._anim = None
+
+    def _tick(self):
+        # tiny animation while checking: 3 frames, every 280 ms, only while visible
+        if self._lvl != "wait":
+            self._anim = None
+            return
+        self._frame = (self._frame + 1) % 3
+        if self._cur == "dot":
+            self.dot_lbl.configure(image=dot_image("wait", 22, self._frame))
+        elif self.icon_item is not None:
+            self.cv.itemconfigure(self.icon_item, image=level_icon("wait", 18, self._frame))
+        self._anim = self.root.after(280, self._tick)
+
     def _arm(self, hide_ms):
         if self._timer:
             self.root.after_cancel(self._timer)
         self._timer = self.root.after(hide_ms, self.hide)
 
     def show_dot(self, level, x, y, hide_ms):
+        self._stop_anim()
         self.win.withdraw()
+        self._frame = 0
+        self._cur = "dot"
+        self._lvl = level
         self.dot_lbl.configure(image=dot_image(level))
         self._place(self.dot, x, y, 6, 18)
-        self._arm(hide_ms)
+        if level == "wait":
+            self._anim = self.root.after(280, self._tick)
+        self._arm(max(hide_ms, 20000) if level == "wait" else hide_ms)
 
     def show(self, level, title, sub, x, y, hide_ms, compact=False):
         if compact and level != "err":  # errors need words (no key, rate limit...)
             return self.show_dot(level, x, y, hide_ms)
+        self._stop_anim()
         self.dot.withdraw()
+        self._frame = 0
+        self._cur = "pill"
+        self._lvl = level
         bg, fg = COLORS[level]
         text = title
         m = re.match(r"(\d+) malicious.*/ (\d+) engines", sub or "")
@@ -374,12 +422,15 @@ class Bubble:
         self.cv.delete("all")
         self.cv.configure(width=w, height=h)
         self.cv.create_image(0, 0, anchor="nw", image=pill_img(w, h, bg))
-        self.cv.create_image(6, (h - icon) // 2, anchor="nw", image=level_icon(level, icon))
+        self.icon_item = self.cv.create_image(6, (h - icon) // 2, anchor="nw", image=level_icon(level, icon))
         self.cv.create_text(6 + icon + 7, h // 2, anchor="w", text=text, fill=fg, font=self.font)
         self._place(self.win, x, y, 8, 22)
-        self._arm(hide_ms)
+        if level == "wait":
+            self._anim = self.root.after(280, self._tick)
+        self._arm(max(hide_ms, 20000) if level == "wait" else hide_ms)
 
     def hide(self):
+        self._stop_anim()
         self.win.withdraw()
         self.dot.withdraw()
 
@@ -808,7 +859,7 @@ class App:
         if self.busy:
             return
         self.busy = True
-        self.q.put(("goster", (Verdict("unk", "Checking..."), pos)))
+        self.q.put(("goster", (Verdict("wait", "Checking..."), pos)))
 
         def work():
             v = self.vt.check(url)
