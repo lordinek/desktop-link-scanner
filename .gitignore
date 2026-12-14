@@ -1,10 +1,12 @@
-venv/
-build/
-exe/
+target/
+*.zip
 config.json
 cache.json
 .env
-*.spec
-__pycache__/
+# old Python build leftovers
+venv/
+build/
+exe/
 dist-dir/
-*.zip
+__pycache__/
+*.spec

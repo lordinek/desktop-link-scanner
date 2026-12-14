@@ -1,10 +1,10 @@
-# Link Guard
+# Desktop Link Scanner
 
-Hover over a link, or press a hotkey, and Link Guard shows whether VirusTotal flags it. Windows tray app, very light on CPU.
+Rest the mouse on a link, or press a hotkey, and see whether VirusTotal flags it. A small Windows tray app written in Rust: one 0.8 MB exe, no installer.
 
-![Link Guard checking three links: safe, dangerous, never seen](docs/link-guard-demo.gif)
+![The five results: safe, suspicious, dangerous, checking, never seen](docs/states.png)
 
-| Verdict | Meaning |
+| Result | Meaning |
 | --- | --- |
 | Checking... (animated dots) | Waiting for VirusTotal |
 | Safe (green) | No engine flagged it |
@@ -14,30 +14,39 @@ Hover over a link, or press a hotkey, and Link Guard shows whether VirusTotal fl
 
 ## Use
 
-1. Download `LinkGuard-windows.zip` from [Releases](https://github.com/lordinek/link-guard/releases), extract it and run `LinkGuard\LinkGuard.exe`.
-2. Paste your free VirusTotal API key and press **Save**.
-3. Rest the mouse on a link, or press the hotkey (default `Ctrl+Alt+L`, changeable in the window).
+1. Download `DesktopLinkScanner-windows.zip` from [Releases](https://github.com/lordinek/desktop-link-scanner/releases), extract it and run `DesktopLinkScanner.exe`.
+2. Paste your free [VirusTotal API key](https://www.virustotal.com/gui/my-apikey) and press **Save**.
+3. Rest the mouse on a link, or press `Ctrl+Alt+L`.
 
-![Link Guard window](docs/link-guard-window.png)
+![Settings window](docs/window.png)
 
-Turn on **Small dot instead of the bubble** to get just a coloured dot next to the cursor. Errors such as a missing key still show as a bubble.
+Tick **Small dot instead of the bubble** to get only a coloured dot next to the cursor. Errors such as a missing key still show as a bubble.
 
-![Small dot mode](docs/link-guard-demo-dot.gif)
+The close button hides the window; the app keeps running in the tray. Quit from the tray icon. Only one copy can run at a time.
 
-The close button hides the window and Link Guard keeps running in the tray. Quit from the tray icon.
+Only the link address is sent to VirusTotal. A free key allows 4 checks per minute. Results are cached for 24 hours. Settings and key live in `%APPDATA%\DesktopLinkScanner\config.json`. To change the hotkey, edit `"hotkey"` there (for example `"ctrl+alt+k"` or `"ctrl+shift+f9"`) and restart the app.
 
-Only the link address is sent to VirusTotal. A free key allows 4 checks per minute. Results are cached for 24 hours. Settings and key are stored in `%APPDATA%\LinkGuard\config.json`.
+## Why Rust
+
+This app began as a Python version (tkinter, PyInstaller). I rewrote it in Rust and measured both on the same Windows 11 PC:
+
+| | Python version | Rust version |
+| --- | --- | --- |
+| Start until the window is visible | 0.65 to 0.92 s | 0.06 to 0.07 s |
+| Private memory, idle in tray | 42 MB | 2.7 MB |
+| CPU, idle in tray (30 s) | about 0.26 % of one core | 0.00 s used |
+| Size on disk | 43 MB folder | 0.8 MB exe |
+
+These are single-machine numbers, not a benchmark suite. CPU while you are actively hovering was not measured. The time to get a verdict is mostly the VirusTotal request, so it is the same in both versions.
 
 ## Antivirus warnings
 
-The app is not code-signed, so a few engines flag it as a generic PyInstaller false positive: [3 of 69 on VirusTotal](https://www.virustotal.com/gui/file/5987ec255011b8937d2b72f46a7a6374f0288be3b6cb9905958b571eab1fb66f). SmartScreen may warn too (More info, then Run anyway). The source is `link_guard.py`.
+The exe is not code-signed. [3 of 69 engines on VirusTotal](https://www.virustotal.com/gui/file/804d9619b067a2040efbbe5731fcaf982fb9a91088e024cd93f5f7f0f228b6d9) flag it (Cylance, CrowdStrike, Trapmine), all with machine-learning verdicts. SmartScreen may warn too (More info, then Run anyway). The full source is in this repo.
 
 ## Build
 
 ```
-python -m venv venv
-venv\Scripts\pip install pystray pillow uiautomation pyinstaller
-venv\Scripts\pyinstaller --onedir --noconsole --name LinkGuard --icon icon.ico link_guard.py
+cargo build --release
 ```
 
-Run from source with `venv\Scripts\python link_guard.py`.
+The exe appears at `target\release\DesktopLinkScanner.exe`. It was built and tested with the `x86_64-pc-windows-gnu` toolchain.
