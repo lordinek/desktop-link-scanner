@@ -225,7 +225,44 @@ COLORS = {
     "unk": ("#1e293b", "#cbd5e1"),
     "err": ("#1e293b", "#cbd5e1"),
 }
-ICON = {"ok": "✔", "warn": "!", "bad": "✖", "unk": "?", "err": "•"}
+
+
+_ICONS = {}
+
+
+def level_icon(level, size=28):
+    """Smooth badge icon (drawn 8x and downscaled) so there are no jagged glyph edges."""
+    if level in _ICONS:
+        return _ICONS[level]
+    bg, fg = COLORS[level]
+    S = 8
+    n = size * S
+    im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse([0, 0, n - 1, n - 1], fill=fg)
+    u = n / 28.0
+    w = int(3.2 * u)
+
+    def line(pts):
+        d.line([(x * u, y * u) for x, y in pts], fill=bg, width=w, joint="curve")
+        for x, y in (pts[0], pts[-1]):  # round caps
+            d.ellipse([x * u - w / 2, y * u - w / 2, x * u + w / 2, y * u + w / 2], fill=bg)
+
+    if level == "ok":
+        line([(8, 14.5), (12.3, 18.8), (20, 9.6)])
+    elif level == "bad":
+        line([(9.2, 9.2), (18.8, 18.8)])
+        line([(18.8, 9.2), (9.2, 18.8)])
+    elif level in ("warn", "err"):
+        line([(14, 7.5), (14, 15.2)])
+        r = 1.9 * u
+        d.ellipse([14 * u - r, 20 * u - r, 14 * u + r, 20 * u + r], fill=bg)
+    else:  # unk: three dots
+        r = 1.8 * u
+        for cx in (8.5, 14, 19.5):
+            d.ellipse([cx * u - r, 14 * u - r, cx * u + r, 14 * u + r], fill=bg)
+    _ICONS[level] = ImageTk.PhotoImage(im.resize((size, size), Image.LANCZOS))
+    return _ICONS[level]
 
 
 class Bubble:
@@ -235,13 +272,15 @@ class Bubble:
         self.win.withdraw()
         self.win.overrideredirect(True)
         self.win.attributes("-topmost", True)
-        self.win.attributes("-alpha", 0.96)
-        self.frame = tk.Frame(self.win, padx=12, pady=8)
+        self.win.attributes("-alpha", 0.97)
+        self.frame = tk.Frame(self.win, padx=14, pady=10)
         self.frame.pack()
-        self.title = tk.Label(self.frame, font=("Segoe UI Semibold", 11), anchor="w")
-        self.title.pack(fill="x")
-        self.sub = tk.Label(self.frame, font=("Segoe UI", 9), anchor="w")
-        self.sub.pack(fill="x")
+        self.icon = tk.Label(self.frame, bd=0)
+        self.icon.grid(row=0, column=0, rowspan=2, sticky="n", padx=(0, 10))
+        self.title = tk.Label(self.frame, font=("Segoe UI Semibold", 11), anchor="w", justify="left")
+        self.title.grid(row=0, column=1, sticky="w")
+        self.sub = tk.Label(self.frame, font=("Segoe UI", 9), anchor="w", justify="left")
+        self.sub.grid(row=1, column=1, sticky="w")
         self._timer = None
         self.win.update_idletasks()
         self._no_focus()
@@ -254,9 +293,10 @@ class Bubble:
 
     def show(self, level, title, sub, x, y, hide_ms):
         bg, fg = COLORS[level]
-        for w in (self.frame, self.title, self.sub):
+        for w in (self.frame, self.title, self.sub, self.icon):
             w.configure(bg=bg)
-        self.title.configure(text=f"{ICON[level]}  {title}", fg=fg)
+        self.icon.configure(image=level_icon(level))
+        self.title.configure(text=title, fg=fg)
         self.sub.configure(text=sub, fg=fg)
         self.win.update_idletasks()
         w, h = self.win.winfo_reqwidth(), self.win.winfo_reqheight()
@@ -634,11 +674,15 @@ class Settings:
 
 
 def tray_image():
-    im = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    k = 4  # draw big, shrink: smooth edges
+    im = Image.new("RGBA", (64 * k, 64 * k), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    d.polygon([(32, 4), (58, 14), (54, 40), (32, 60), (10, 40), (6, 14)], fill=(22, 163, 74, 255))
-    d.line([(20, 32), (29, 42), (46, 22)], fill=(255, 255, 255, 255), width=6)
-    return im
+    d.polygon([(x * k, y * k) for x, y in [(32, 4), (58, 14), (54, 40), (32, 60), (10, 40), (6, 14)]], fill=(61, 220, 151, 255))
+    pts = [(20 * k, 32 * k), (29 * k, 42 * k), (46 * k, 22 * k)]
+    d.line(pts, fill=(4, 21, 14, 255), width=6 * k, joint="curve")
+    for x, y in (pts[0], pts[-1]):
+        d.ellipse([x - 3 * k, y - 3 * k, x + 3 * k, y + 3 * k], fill=(4, 21, 14, 255))
+    return im.resize((64, 64), Image.LANCZOS)
 
 
 class App:
