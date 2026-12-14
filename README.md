@@ -19,6 +19,8 @@ Hover over any link, or press a hotkey, and Link Guard tells you if VirusTotal t
 2. Paste your free VirusTotal API key (the window has a link to get one) and press **Save**.
 3. Put the mouse on a link and wait a moment, or press the hotkey (default `Ctrl+Alt+L`, changeable in the window).
 
+Prefer something quieter? Turn on **Small dot instead of the bubble** in the window and you only get a small green, yellow or red dot next to the cursor. Errors such as a missing API key still show as a bubble.
+
 Closing the window does not quit the app. It keeps running in the system tray (near the clock). Right-click the tray icon to change the mode or quit.
 
 Only the link address is sent to VirusTotal. A free key allows 4 checks per minute, and results are cached for 24 hours.

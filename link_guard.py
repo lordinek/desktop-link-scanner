@@ -41,6 +41,7 @@ DEFAULTS = {
     "threshold": 2,           # engines that must say "malicious" for a DANGEROUS verdict
     "submit_unknown": False,  # send links VirusTotal has never seen for scanning (URL becomes visible on VT)
     "hide_ms": 6000,
+    "compact": False,         # small colored dot next to the cursor instead of the bubble
     "api_key": "",
 }
 
@@ -228,6 +229,23 @@ COLORS = {
 
 
 _ICONS = {}
+DOT_KEY = "#010203"
+DOT_COLORS = {"ok": "#22C55E", "warn": "#FACC15", "bad": "#EF4444", "unk": "#94A3B8", "err": "#94A3B8"}
+_DOTS = {}
+
+
+def dot_image(level, size=22):
+    if level in _DOTS:
+        return _DOTS[level]
+    S = 8
+    n = size * S
+    im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse([0, 0, n - 1, n - 1], fill="#0A0E0D")  # dark rim: readable on any background
+    m = int(2.2 * S)
+    d.ellipse([m, m, n - 1 - m, n - 1 - m], fill=DOT_COLORS[level])
+    _DOTS[level] = ImageTk.PhotoImage(im.resize((size, size), Image.LANCZOS))
+    return _DOTS[level]
 
 
 def level_icon(level, size=28):
@@ -283,15 +301,44 @@ class Bubble:
         self.sub.grid(row=1, column=1, sticky="w")
         self._timer = None
         self.win.update_idletasks()
-        self._no_focus()
+        self._no_focus(self.win)
+        # compact mode: tiny dot window (transparent background)
+        self.dot = tk.Toplevel(root)
+        self.dot.withdraw()
+        self.dot.overrideredirect(True)
+        self.dot.attributes("-topmost", True)
+        self.dot.configure(bg=DOT_KEY)
+        self.dot.attributes("-transparentcolor", DOT_KEY)
+        self.dot_lbl = tk.Label(self.dot, bd=0, bg=DOT_KEY)
+        self.dot_lbl.pack()
+        self.dot.update_idletasks()
+        self._no_focus(self.dot)
 
-    def _no_focus(self):
-        # tikla-gec: balon fareyi ve odagi calmasin
-        hwnd = ctypes.windll.user32.GetParent(self.win.winfo_id()) or self.win.winfo_id()
+    @staticmethod
+    def _no_focus(win):
+        # click-through: the bubble must not steal the mouse or focus
+        hwnd = ctypes.windll.user32.GetParent(win.winfo_id()) or win.winfo_id()
         ex = ctypes.windll.user32.GetWindowLongW(hwnd, -20)
         ctypes.windll.user32.SetWindowLongW(hwnd, -20, ex | 0x80000 | 0x20 | 0x80 | 0x8000000)
 
-    def show(self, level, title, sub, x, y, hide_ms):
+    def show_dot(self, level, x, y, hide_ms):
+        self.win.withdraw()
+        self.dot_lbl.configure(image=dot_image(level))
+        self.dot.update_idletasks()
+        w, h = self.dot.winfo_reqwidth(), self.dot.winfo_reqheight()
+        px = min(x + 16, self.dot.winfo_screenwidth() - w - 4)
+        py = min(y + 18, self.dot.winfo_screenheight() - h - 4)
+        self.dot.geometry(f"+{px}+{py}")
+        self.dot.deiconify()
+        self.dot.lift()
+        if self._timer:
+            self.root.after_cancel(self._timer)
+        self._timer = self.root.after(hide_ms, self.hide)
+
+    def show(self, level, title, sub, x, y, hide_ms, compact=False):
+        if compact and level != "err":  # errors need words (no key, rate limit...)
+            return self.show_dot(level, x, y, hide_ms)
+        self.dot.withdraw()
         bg, fg = COLORS[level]
         for w in (self.frame, self.title, self.sub, self.icon):
             w.configure(bg=bg)
@@ -312,6 +359,7 @@ class Bubble:
 
     def hide(self):
         self.win.withdraw()
+        self.dot.withdraw()
 
 
 # ---------------------------------------------------------------- global kisayol
@@ -435,6 +483,7 @@ class Settings:
         self.hotkey = c["hotkey"]
         self.mode_v = c["mode"]
         self.auto_v = autostart_get() if FROZEN else False
+        self.compact_v = bool(c.get("compact", False))
         self.recording = False
         self.imgs = {}
         w = self.win = tk.Toplevel(app.root)
@@ -443,7 +492,7 @@ class Settings:
         w.resizable(False, False)
         self.icon = ImageTk.PhotoImage(tray_image())
         w.iconphoto(True, self.icon)
-        self.H = 632 if FROZEN else 566
+        self.H = 566 + 70 * (2 if FROZEN else 1)
         sw, sh = w.winfo_screenwidth(), w.winfo_screenheight()
         w.geometry(f"{self.W}x{self.H}+{(sw - self.W) // 2}+{(sh - self.H) // 3}")
         self.cv = cv = tk.Canvas(w, width=self.W, height=self.H, bg=UI["bg"], highlightthickness=0, bd=0)
@@ -526,14 +575,23 @@ class Settings:
         self._draw_modes()
         self._draw_hotkey()
 
-        # autostart card
+        # switches
         y2 = 452
+        rows = [("compact", "Small dot instead of the bubble", "Just a red, yellow or green dot by the cursor")]
         if FROZEN:
+            rows.append(("auto", "Start with Windows", ""))
+        self.tgs = {}
+        for name, title, hint in rows:
             self._card(y2, 56)
-            self._text(44, y2 + 28, "Start with Windows", 10, weight=1, anchor="w")
-            self.tg = cv.create_image(396 - 16, y2 + 28, anchor="e", image=self._img(("tg", self.auto_v), lambda: toggle_img(self.auto_v)), tags="tgl")
-            cv.tag_bind("tgl", "<Button-1>", lambda e: self._flip_auto())
-            self._hand("tgl")
+            if hint:
+                self._text(44, y2 + 19, title, 10, weight=1, anchor="w")
+                self._text(44, y2 + 38, hint, 8, UI["muted"], anchor="w")
+            else:
+                self._text(44, y2 + 28, title, 10, weight=1, anchor="w")
+            tag = "tgl_" + name
+            self.tgs[name] = cv.create_image(396 - 16, y2 + 28, anchor="e", image=self._tg_img(name), tags=tag)
+            cv.tag_bind(tag, "<Button-1>", lambda e, n=name: self._flip(n))
+            self._hand(tag)
             y2 += 72
 
         # footer
@@ -562,9 +620,16 @@ class Settings:
         self.key.configure(show="" if hidden else "\u2022")
         self.cv.itemconfigure(self.show_t, text="Hide" if hidden else "Show")
 
-    def _flip_auto(self):
-        self.auto_v = not self.auto_v
-        self.cv.itemconfigure(self.tg, image=self._img(("tg", self.auto_v), lambda: toggle_img(self.auto_v)))
+    def _tg_img(self, name):
+        on = self.compact_v if name == "compact" else self.auto_v
+        return self._img(("tg", on), lambda: toggle_img(on))
+
+    def _flip(self, name):
+        if name == "compact":
+            self.compact_v = not self.compact_v
+        else:
+            self.auto_v = not self.auto_v
+        self.cv.itemconfigure(self.tgs[name], image=self._tg_img(name))
 
     def _draw_modes(self):
         cv = self.cv
@@ -656,7 +721,7 @@ class Settings:
     def save(self):
         a = self.app
         old_hk = a.cfg["hotkey"]
-        a.cfg.update(mode=self.mode_v, api_key=self.key.get().strip(), hotkey=self.hotkey)
+        a.cfg.update(mode=self.mode_v, api_key=self.key.get().strip(), hotkey=self.hotkey, compact=self.compact_v)
         a.vt.key = a.cfg["api_key"]
         save_json(CONFIG, a.cfg)
         if self.hotkey != old_hk:
@@ -735,7 +800,7 @@ class App:
         if url:
             sub = (sub + "\n" if sub else "") + short(url)
             self.shown_for = url
-        self.bubble.show(v.level, v.text, sub, pos[0], pos[1], self.cfg["hide_ms"])
+        self.bubble.show(v.level, v.text, sub, pos[0], pos[1], self.cfg["hide_ms"], self.cfg.get("compact", False))
 
     # --- hover dongusu
     def poll(self):
@@ -788,7 +853,7 @@ class App:
             if url:
                 self.root.after(0, self.lookup, url, (x, y))
             else:
-                self.q.put(("goster", (Verdict("unk", "No link found", "Put the cursor on a link and try again"), (x, y))))
+                self.q.put(("goster", (Verdict("err", "No link found", "Put the cursor on a link and try again"), (x, y))))
 
         threading.Thread(target=work, daemon=True).start()
 
